@@ -23,9 +23,9 @@ from handlers.site.common import edit, esc
 from handlers.site.multi import LIST_TIMEOUT, OPEN_TIMEOUT, _with_heartbeat
 from services.chapter_detect import fmt_num
 from services.converters import _open_archive, _sniff_archive_kind
-from services.multi_split import list_inner_chapters, parse_range
+from services.multi_split import FOLDER, chapter_pdf, list_inner_chapters, parse_range
 
-_EXT = {"zip": ".zip", "rar": ".rar", "pdf": ".pdf"}
+_EXT = {"zip": ".zip", "rar": ".rar", "pdf": ".pdf", FOLDER: ".pdf"}
 MAX_LISTED = 40
 
 
@@ -130,7 +130,7 @@ async def handle_multi_manual(msg, context):
             if not entries:
                 await edit(
                     status,
-                    f"⚠️ توی <b>{safe_outer}</b> هیچ فایل چپتری (ZIP/RAR/PDF) پیدا نشد.\n"
+                    f"⚠️ توی <b>{safe_outer}</b> هیچ چپتری (فایل ZIP/RAR/PDF یا پوشه‌ی عکس) پیدا نشد.\n"
                     "اگه این یه چپترِ معمولیه، از «📤 آپلود تکی» استفاده کن.",
                 )
                 return
@@ -154,7 +154,13 @@ async def _send_all(msg, status, archive, rows, names, outer_label):
     for i, ((name, kind, number, was_guessed), out) in enumerate(zip(rows, names), 1):
         await _safe_edit(status, f"📤 ({i}/{total}) در حال ارسال «{out}»...")
         try:
-            data = await asyncio.to_thread(archive.read, name)
+            if kind == FOLDER:
+                # چپتر = پوشه‌ی عکس ← PDF ساخته میشه و به‌صورت فایل فرستاده میشه
+                data, _stats = await _run_heavy(chapter_pdf, archive, name, kind)
+                if data is None:
+                    raise RuntimeError("هیچ عکس معتبری توی پوشه نبود")
+            else:
+                data = await asyncio.to_thread(archive.read, name)
             if _in_flood():
                 wait_left = _flood_remaining()
                 if wait_left <= 120:
