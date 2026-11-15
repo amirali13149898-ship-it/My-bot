@@ -10,7 +10,7 @@ _TO_PERSIAN = {ord(str(i)): c for i, c in enumerate(_PERSIAN_DIGITS)}
 
 # کلمه‌هایی که بعدشون شماره‌ی چپتر میاد (به ترتیب اولویت اهمیتی ندارن؛ اولین تطابق در اسم فایل برنده‌ست)
 _KEYWORD_RE = re.compile(
-    r"(?:(?<![A-Za-z])(?:chapter|chap|ch|episode|ep)|چپتر|فصل|قسمت|#)"
+    r"(?:(?<![A-Za-z])(?:chapter|chap|ch|c|episode|ep)|چپتر|فصل|قسمت|#)"
     r"\s*[\.\-_:]?\s*(\d+(?:\.\d+)?)",
     re.IGNORECASE,
 )
@@ -49,7 +49,12 @@ def parse_number(text):
     return n if n > 0 else None
 
 
-def detect_chapter_number(filename):
+def has_chapter_keyword(name):
+    """اسم، کلمه‌ی کلیدی چپتر (Ch/Chapter/ep/چپتر/فصل/...) + عدد داره؟ (فقط یه عدد خالی کافی نیست)"""
+    return bool(_KEYWORD_RE.search(to_ascii_digits(name or "").replace("_", " ")))
+
+
+def detect_chapter_number(filename, allow_zero=False):
     """
     شماره‌ی چپتر رو از اسم فایل درمیاره:
     ۱) عددی که بعد از ch / chapter / ep / چپتر / فصل / قسمت / # میاد (اولین تطابق)
@@ -60,15 +65,17 @@ def detect_chapter_number(filename):
     name = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", name)  # پسوند فایل
     name = name.replace("_", " ")
 
+    low = 0 if allow_zero else 1e-9  # allow_zero: «Flow Ch00» ← چپتر ۰ (برای اسم پوشه‌ها)
+
     m = _KEYWORD_RE.search(name)
     if m:
         n = _to_number(m.group(1))
-        return n if n > 0 else None
+        return n if n >= low else None
 
     numbers = _ANY_NUMBER_RE.findall(name)
     if len(numbers) == 1:
         n = _to_number(numbers[0])
-        return n if n > 0 else None
+        return n if n >= low else None
     return None
 
 
